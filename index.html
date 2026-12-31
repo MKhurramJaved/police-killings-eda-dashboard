@@ -856,45 +856,63 @@
     }
 
     function loadData() {
-      fetch("data/cleaning_report.txt")
-        .then(r => r.ok ? r.text() : "Cleaning report not found.")
+      const REMOTE_BASE = "https://raw.githubusercontent.com/MKhurramJaved/police-killings-eda-dashboard/main/";
+      const base = location.hostname.endsWith("vercel.app") ? REMOTE_BASE : "";
+
+      fetch(base + "data/cleaning_report.txt")
+        .then(r => r.ok ? r.text() : fetch(REMOTE_BASE + "data/cleaning_report.txt").then(r2 => r2.ok ? r2.text() : "Cleaning report not found."))
         .then(t => { document.getElementById("reportBox").textContent = t; })
         .catch(() => { document.getElementById("reportBox").textContent = "Unable to load cleaning report."; });
 
-      Papa.parse("data/police_killings_cleaned.csv", {
-        download: true,
-        header: true,
-        skipEmptyLines: true,
-        complete: (res) => {
-          allRows = res.data || [];
-          if (!allRows.length) {
-            showStatus("No rows found in data/police_killings_cleaned.csv", true);
-            return;
+      function parseCsv(url, fallbackUrl) {
+        Papa.parse(url, {
+          download: true,
+          header: true,
+          skipEmptyLines: true,
+          complete: (res) => {
+            allRows = res.data || [];
+            if (!allRows.length && fallbackUrl) {
+              parseCsv(fallbackUrl, null);
+              return;
+            }
+            if (!allRows.length) {
+              showStatus("No rows found in data/police_killings_cleaned.csv", true);
+              return;
+            }
+            populateSelect("stateSelect", [...new Set(allRows.map(r => r.state).filter(Boolean))].sort());
+            populateSelect("raceSelect", [...new Set(allRows.map(r => r.raceethnicity).filter(Boolean))].sort());
+            populateSelect("causeSelect", [...new Set(allRows.map(r => r.cause).filter(Boolean))].sort());
+            populateSelect("armedSelect", [...new Set(allRows.map(r => r.armed).filter(Boolean))].sort());
+            populateSelect("genderSelect", [...new Set(allRows.map(r => r.gender).filter(Boolean))].sort());
+
+            const ages = allRows.map(r => toNum(r.age)).filter(x => x !== null);
+            const povs = allRows.map(r => toNum(r.pov)).filter(x => x !== null);
+            bounds.ageMin = Math.floor(Math.min(...ages));
+            bounds.ageMax = Math.ceil(Math.max(...ages));
+            bounds.povMin = Math.floor(Math.min(...povs) * 10) / 10;
+            bounds.povMax = Math.ceil(Math.max(...povs) * 10) / 10;
+
+            document.getElementById("ageMin").value = bounds.ageMin;
+            document.getElementById("ageMax").value = bounds.ageMax;
+            document.getElementById("povMin").value = bounds.povMin;
+            document.getElementById("povMax").value = bounds.povMax;
+
+            applyFilters();
+          },
+          error: () => {
+            if (fallbackUrl) {
+              parseCsv(fallbackUrl, null);
+            } else {
+              showStatus("Failed to load data/police_killings_cleaned.csv. Please check network access.", true);
+            }
           }
-          populateSelect("stateSelect", [...new Set(allRows.map(r => r.state).filter(Boolean))].sort());
-          populateSelect("raceSelect", [...new Set(allRows.map(r => r.raceethnicity).filter(Boolean))].sort());
-          populateSelect("causeSelect", [...new Set(allRows.map(r => r.cause).filter(Boolean))].sort());
-          populateSelect("armedSelect", [...new Set(allRows.map(r => r.armed).filter(Boolean))].sort());
-          populateSelect("genderSelect", [...new Set(allRows.map(r => r.gender).filter(Boolean))].sort());
+        });
+      }
 
-          const ages = allRows.map(r => toNum(r.age)).filter(x => x !== null);
-          const povs = allRows.map(r => toNum(r.pov)).filter(x => x !== null);
-          bounds.ageMin = Math.floor(Math.min(...ages));
-          bounds.ageMax = Math.ceil(Math.max(...ages));
-          bounds.povMin = Math.floor(Math.min(...povs) * 10) / 10;
-          bounds.povMax = Math.ceil(Math.max(...povs) * 10) / 10;
-
-          document.getElementById("ageMin").value = bounds.ageMin;
-          document.getElementById("ageMax").value = bounds.ageMax;
-          document.getElementById("povMin").value = bounds.povMin;
-          document.getElementById("povMax").value = bounds.povMax;
-
-          applyFilters();
-        },
-        error: () => {
-          showStatus("Failed to load data/police_killings_cleaned.csv. Please make sure the data folder is deployed alongside index.html.", true);
-        }
-      });
+      parseCsv(
+        base + "data/police_killings_cleaned.csv",
+        base ? null : REMOTE_BASE + "data/police_killings_cleaned.csv"
+      );
     }
 
     window.addEventListener("DOMContentLoaded", () => {
