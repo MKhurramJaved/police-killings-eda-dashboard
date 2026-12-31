@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Police Killings EDA Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
+  <style>
+    :root {
+      --accent: #1a2744;
+      --accent-light: #2e4080;
+      --highlight: #378ADD;
+      --danger: #e24b4a;
+      --success: #1D9E75;
+      --warn: #EF9F27;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --panel: #ffffff;
+      --bg: #f4f6fb;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    }
+
+    .header-card {
+      background: linear-gradient(135deg, var(--accent) 0%, #24365f 100%);
+      color: #fff;
+      padding: 18px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      box-shadow: 0 2px 10px rgba(26, 39, 68, 0.16);
+    }
+    .header-card h1 {
+      margin: 0 0 4px 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .header-card p {
+      margin: 0;
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.72);
+    }
+    .header-badges {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #fff;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      min-height: calc(100vh - 82px);
+    }
+
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .sidebar h2 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+    }
+    .filter-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .filter-group label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .filter-group input[type="text"],
+    .filter-group select {
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-family: inherit;
+      color: var(--text);
+      background: #fff;
+      outline: none;
+    }
+    .filter-group select[multiple] {
+      height: 88px;
+      padding: 4px;
+    }
+    .filter-group input[type="text"]:focus,
+    .filter-group select:focus {
+      border-color: var(--highlight);
+      box-shadow: 0 0 0 2px rgba(55, 138, 221, 0.14);
+    }
+    .range-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .range-row input[type="number"] {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font-size: 12px;
+      font-family: inherit;
+    }
+    .hint {
+      font-size: 11px;
+      color: #9ca3af;
+    }
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: opacity 0.15s ease, transform 0.05s ease;
+    }
+    .btn:hover { opacity: 0.92; }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-secondary { background: #eef2f8; color: var(--accent); border: 1px solid #d7dfec; }
+
+    .content {
+      padding: 20px 24px 36px;
+      min-width: 0;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .kpi-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
+      border-radius: 12px;
+      padding: 13px 14px;
+      box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04);
+    }
+    .kpi-card.blue { border-top-color: var(--highlight); }
+    .kpi-card.red { border-top-color: var(--danger); }
+    .kpi-card.green { border-top-color: var(--success); }
+    .kpi-card.warn { border-top-color: var(--warn); }
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .kpi-value {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.1;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--highlight);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .chart-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .chart-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04);
+      min-width: 0;
+    }
+    .chart-card.full {
+      grid-column: 1 / -1;
+    }
+    .chart-box {
+      width: 100%;
+      height: 360px;
+    }
+    .chart-box.tall {
+      height: 460px;
+    }
+
+    .table-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: auto;
+      max-height: 600px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    th, td {
+      padding: 9px 11px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      background: #f8fafc;
+      font-weight: 600;
+      color: var(--accent);
+      z-index: 1;
+    }
+    tr:hover td { background: #f8fafc; }
+
+    .report-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      white-space: pre-wrap;
+      line-height: 1.55;
+      color: var(--text);
+    }
+
+    .status-banner {
+      background: #eef4fb;
+      border: 1px solid #cfe0f5;
+      color: var(--accent);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 12.5px;
+      margin-bottom: 14px;
+      display: none;
+    }
+    .status-banner.error {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #991b1b;
+    }
+
+    @media (max-width: 1200px) {
+      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+      .chart-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .header-card { padding: 14px 16px; }
+      .content { padding: 14px 14px 28px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header-card">
+    <div>
+      <h1>Police Killings EDA Dashboard</h1>
+      <p>Interactive Exploratory Data Analysis on <code>police_killings.csv</code> (Jan–Jun 2015)</p>
+    </div>
+    <div class="header-badges">
+      <span class="badge">10 Charts + Bonus Bubble</span>
+      <span class="badge">Linked Filters</span>
+      <span class="badge" id="filteredCountBadge">Loading dataset…</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <h2>Filters</h2>
+
+      <div class="filter-group">
+        <label for="searchInput">Search (all columns)</label>
+        <input id="searchInput" type="text" placeholder="e.g. Los Angeles, Gunshot, Unarmed" />
+      </div>
+
+      <div class="filter-group">
+        <label for="stateSelect">State</label>
+        <select id="stateSelect" multiple></select>
+      </div>
+
+      <div class="filter-group">
+        <label for="raceSelect">Race / Ethnicity</label>
+        <select id="raceSelect" multiple></select>
+      </div>
+
+      <div class="filter-group">
+        <label for="causeSelect">Cause of Death</label>
+        <select id="causeSelect" multiple></select>
+      </div>
+
+      <div class="filter-group">
+        <label for="armedSelect">Armed Status</label>
+        <select id="armedSelect" multiple></select>
+      </div>
+
+      <div class="filter-group">
+        <label for="genderSelect">Gender</label>
+        <select id="genderSelect" multiple></select>
+      </div>
+
+      <div class="filter-group">
+        <label>Age Range</label>
+        <div class="range-row">
+          <input id="ageMin" type="number" step="1" placeholder="Min" />
+          <input id="ageMax" type="number" step="1" placeholder="Max" />
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <label>Poverty Rate Range (%)</label>
+        <div class="range-row">
+          <input id="povMin" type="number" step="0.1" placeholder="Min" />
+          <input id="povMax" type="number" step="0.1" placeholder="Max" />
+        </div>
+      </div>
+
+      <span class="hint">Tip: Hold Ctrl (or Cmd) to select multiple items.</span>
+
+      <div class="btn-row">
+        <button class="btn btn-secondary" id="resetBtn" type="button">Reset Filters</button>
+        <button class="btn btn-primary" id="exportBtn" type="button">Export CSV</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div id="statusBanner" class="status-banner"></div>
+
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Records</div>
+          <div class="kpi-value" id="kpiTotal">—</div>
+        </div>
+        <div class="kpi-card blue">
+          <div class="kpi-label">States Covered</div>
+          <div class="kpi-value" id="kpiStates">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Average Age</div>
+          <div class="kpi-value" id="kpiAge">—</div>
+        </div>
+        <div class="kpi-card red">
+          <div class="kpi-label">Gunshot %</div>
+          <div class="kpi-value" id="kpiGunshot">—</div>
+        </div>
+        <div class="kpi-card warn">
+          <div class="kpi-label">Unarmed %</div>
+          <div class="kpi-value" id="kpiUnarmed">—</div>
+        </div>
+        <div class="kpi-card green">
+          <div class="kpi-label">Avg Poverty Rate</div>
+          <div class="kpi-value" id="kpiPov">—</div>
+        </div>
+      </section>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="all" type="button">All Charts (11)</button>
+        <button class="tab-btn" data-tab="data" type="button">Filtered Data Table</button>
+        <button class="tab-btn" data-tab="report" type="button">Cleaning Report</button>
+      </nav>
+
+      <section class="tab-panel active" id="tab-all">
+        <div class="chart-grid">
+          <div class="chart-card"><div id="chartPie" class="chart-box"></div></div>
+          <div class="chart-card"><div id="chartHist" class="chart-box"></div></div>
+          <div class="chart-card"><div id="chartLine" class="chart-box"></div></div>
+          <div class="chart-card"><div id="chartBar" class="chart-box"></div></div>
+          <div class="chart-card"><div id="chartScatter" class="chart-box"></div></div>
+          <div class="chart-card"><div id="chartBox" class="chart-box"></div></div>
+          <div class="chart-card full"><div id="chartHeatmap" class="chart-box tall"></div></div>
+          <div class="chart-card"><div id="chartArea" class="chart-box"></div></div>
+          <div class="chart-card"><div id="chartCount" class="chart-box"></div></div>
+          <div class="chart-card"><div id="chartViolin" class="chart-box"></div></div>
+          <div class="chart-card"><div id="chartBubble" class="chart-box"></div></div>
+        </div>
+      </section>
+
+      <section class="tab-panel" id="tab-data">
+        <div class="table-wrap">
+          <table id="dataTable">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="tab-panel" id="tab-report">
+        <div class="report-box" id="reportBox">Loading cleaning report…</div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const PALETTE = ["#1a2744", "#378ADD", "#e24b4a", "#1D9E75", "#EF9F27", "#D4537E", "#534AB7", "#888780"];
+    const MONTH_ORDER = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    const CORR_COLS = ["age","p_income","pov","urate","college","share_white","share_black","share_hispanic","h_income","county_income","comp_income"];
+    const TABLE_COLS = ["name","age","gender","raceethnicity","month","city","state","cause","armed","p_income","pov","college"];
+
+    let allRows = [];
+    let filteredRows = [];
+    let bounds = { ageMin: 0, ageMax: 100, povMin: 0, povMax: 100 };
+
+    function showStatus(msg, isError = false) {
+      const el = document.getElementById("statusBanner");
+      el.textContent = msg;
+      el.className = isError ? "status-banner error" : "status-banner";
+      el.style.display = "block";
+    }
+
+    function toNum(val) {
+      const n = Number(val);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function getSelected(id) {
+      const sel = document.getElementById(id);
+      return Array.from(sel.selectedOptions).map(o => o.value);
+    }
+
+    function populateSelect(id, values) {
+      const sel = document.getElementById(id);
+      sel.innerHTML = "";
+      values.forEach(v => {
+        const opt = document.createElement("option");
+        opt.value = v;
+        opt.textContent = v;
+        sel.appendChild(opt);
+      });
+    }
+
+    function valueCounts(rows, col) {
+      const map = new Map();
+      for (const r of rows) {
+        const key = (r[col] ?? "Unknown").toString();
+        map.set(key, (map.get(key) || 0) + 1);
+      }
+      return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+    }
+
+    function mean(nums) {
+      const valid = nums.filter(x => x !== null && Number.isFinite(x));
+      if (!valid.length) return null;
+      return valid.reduce((a, b) => a + b, 0) / valid.length;
+    }
+
+    function pearson(xs, ys) {
+      const pairs = [];
+      for (let i = 0; i < xs.length; i++) {
+        if (xs[i] !== null && ys[i] !== null) pairs.push([xs[i], ys[i]]);
+      }
+      const n = pairs.length;
+      if (n < 2) return 0;
+      const mx = pairs.reduce((s, p) => s + p[0], 0) / n;
+      const my = pairs.reduce((s, p) => s + p[1], 0) / n;
+      let num = 0, dx = 0, dy = 0;
+      for (const [x, y] of pairs) {
+        const a = x - mx, b = y - my;
+        num += a * b;
+        dx += a * a;
+        dy += b * b;
+      }
+      const denom = Math.sqrt(dx * dy);
+      return denom === 0 ? 0 : num / denom;
+    }
+
+    function baseLayout(title, xTitle = "", yTitle = "") {
+      return {
+        title: { text: title, font: { size: 14, color: "#111827", family: "Inter, sans-serif" }, x: 0.02 },
+        paper_bgcolor: "#ffffff",
+        plot_bgcolor: "#ffffff",
+        margin: { t: 44, r: 18, b: 54, l: 56 },
+        font: { family: "Inter, sans-serif", size: 11, color: "#374151" },
+        xaxis: { title: xTitle, gridcolor: "#eef2f6", zeroline: false },
+        yaxis: { title: yTitle, gridcolor: "#eef2f6", zeroline: false }
+      };
+    }
+
+    function plotEmpty(divId, title) {
+      Plotly.react(divId, [], {
+        ...baseLayout(title),
+        annotations: [{ text: "No data available for selected filters", xref: "paper", yref: "paper", x: 0.5, y: 0.5, showarrow: false, font: { size: 13, color: "#1a2744" } }],
+        xaxis: { visible: false },
+        yaxis: { visible: false }
+      }, { responsive: true, displayModeBar: false });
+    }
+
+    function updateKPIs(rows) {
+      const total = rows.length;
+      const states = new Set(rows.map(r => r.state).filter(Boolean)).size;
+      const avgAge = mean(rows.map(r => toNum(r.age)));
+      const gunshotPct = total ? (rows.filter(r => String(r.cause).toLowerCase() === "gunshot").length / total) * 100 : 0;
+      const unarmedPct = total ? (rows.filter(r => String(r.armed).toLowerCase() === "no").length / total) * 100 : 0;
+      const avgPov = mean(rows.map(r => toNum(r.pov)));
+
+      document.getElementById("kpiTotal").textContent = total.toLocaleString();
+      document.getElementById("kpiStates").textContent = states;
+      document.getElementById("kpiAge").textContent = avgAge !== null ? avgAge.toFixed(1) : "—";
+      document.getElementById("kpiGunshot").textContent = total ? `${gunshotPct.toFixed(1)}%` : "—";
+      document.getElementById("kpiUnarmed").textContent = total ? `${unarmedPct.toFixed(1)}%` : "—";
+      document.getElementById("kpiPov").textContent = avgPov !== null ? `${avgPov.toFixed(1)}%` : "—";
+      document.getElementById("filteredCountBadge").textContent = `${total} / ${allRows.length} records`;
+    }
+
+    function renderCharts(rows) {
+      const cfg = { responsive: true, displayModeBar: false };
+
+      if (!rows.length) {
+        plotEmpty("chartPie", "Pie Chart: Race / Ethnicity Distribution");
+        plotEmpty("chartHist", "Histogram: Age Distribution of Victims");
+        plotEmpty("chartLine", "Line Chart: Monthly Incident Trend");
+        plotEmpty("chartBar", "Bar Chart: Top 15 States by Incidents");
+        plotEmpty("chartScatter", "Scatter Plot: Personal Income vs Poverty Rate");
+        plotEmpty("chartBox", "Box Plot: Age Distribution by Race/Ethnicity");
+        plotEmpty("chartHeatmap", "Heatmap: Feature Correlation Matrix");
+        plotEmpty("chartArea", "Area Chart: Monthly Incidents by Race/Ethnicity");
+        plotEmpty("chartCount", "Count Plot: Frequency of Cause of Death");
+        plotEmpty("chartViolin", "Violin Plot: Age Distribution by Cause of Death");
+        plotEmpty("chartBubble", "Bubble Chart: Income vs Poverty (size = college rate)");
+        return;
+      }
+
+      // 1. Pie Chart
+      const raceCounts = valueCounts(rows, "raceethnicity");
+      Plotly.react("chartPie", [{
+        type: "pie",
+        labels: raceCounts.map(x => x[0]),
+        values: raceCounts.map(x => x[1]),
+        marker: { colors: PALETTE, line: { color: "#fff", width: 1.5 } },
+        textinfo: "percent+label",
+        textfont: { size: 10 },
+        hole: 0.25
+      }], { ...baseLayout("1. Pie Chart: Race / Ethnicity Distribution"), showlegend: false }, cfg);
+
+      // 2. Histogram (Age)
+      const ages = rows.map(r => toNum(r.age)).filter(x => x !== null);
+      Plotly.react("chartHist", [{
+        type: "histogram",
+        x: ages,
+        nbinsx: 20,
+        marker: { color: "#1a2744", line: { color: "#fff", width: 1 } },
+        opacity: 0.9
+      }], baseLayout("2. Histogram: Age Distribution of Victims", "Age (years)", "Count"), cfg);
+
+      // 3. Line Chart (Monthly trend)
+      const monthCountsMap = new Map(valueCounts(rows, "month"));
+      const monthsPresent = MONTH_ORDER.filter(m => monthCountsMap.has(m));
+      const mLabels = (monthsPresent.length ? monthsPresent : MONTH_ORDER.slice(0, 6)).map(m => m.slice(0, 3));
+      const mValues = (monthsPresent.length ? monthsPresent : MONTH_ORDER.slice(0, 6)).map(m => monthCountsMap.get(m) || 0);
+      Plotly.react("chartLine", [{
+        type: "scatter",
+        mode: "lines+markers",
+        x: mLabels,
+        y: mValues,
+        fill: "tozeroy",
+        fillcolor: "rgba(26,39,68,0.12)",
+        line: { color: "#1a2744", width: 2.5 },
+        marker: { color: "#378ADD", size: 8 }
+      }], baseLayout("3. Line Chart: Monthly Incident Trend (2015)", "Month", "Incidents"), cfg);
+
+      // 4. Bar Chart (Top 15 states)
+      const topStates = valueCounts(rows, "state").slice(0, 15).reverse();
+      Plotly.react("chartBar", [{
+        type: "bar",
+        orientation: "h",
+        y: topStates.map(x => x[0]),
+        x: topStates.map(x => x[1]),
+        text: topStates.map(x => x[1]),
+        textposition: "outside",
+        marker: { color: "#1a2744" }
+      }], { ...baseLayout("4. Bar Chart: Top 15 States by Incidents", "Incidents", "State"), margin: { t: 44, r: 30, b: 50, l: 48 } }, cfg);
+
+      // 5. Scatter Plot (Income vs Poverty by race)
+      const races = raceCounts.map(x => x[0]);
+      const scatterTraces = races.map((race, i) => {
+        const sub = rows.filter(r => r.raceethnicity === race);
+        return {
+          type: "scatter",
+          mode: "markers",
+          name: race,
+          x: sub.map(r => toNum(r.p_income)),
+          y: sub.map(r => toNum(r.pov)),
+          text: sub.map(r => `${r.name} (${r.city}, ${r.state})`),
+          marker: { color: PALETTE[i % PALETTE.length], size: 7, opacity: 0.72, line: { color: "#fff", width: 0.5 } }
+        };
+      });
+      Plotly.react("chartScatter", scatterTraces, {
+        ...baseLayout("5. Scatter Plot: Personal Income vs Poverty Rate", "Personal Income ($)", "Poverty Rate (%)"),
+        legend: { font: { size: 10 }, orientation: "h", y: -0.22 }
+      }, cfg);
+
+      // 6. Box Plot (Age by Race)
+      const boxTraces = races.map((race, i) => ({
+        type: "box",
+        name: race.length > 14 ? race.slice(0, 14) + "…" : race,
+        y: rows.filter(r => r.raceethnicity === race).map(r => toNum(r.age)).filter(x => x !== null),
+        marker: { color: PALETTE[i % PALETTE.length] }
+      }));
+      Plotly.react("chartBox", boxTraces, {
+        ...baseLayout("6. Box Plot: Age Distribution by Race/Ethnicity", "Race/Ethnicity", "Age (years)"),
+        showlegend: false
+      }, cfg);
+
+      // 7. Heatmap (Correlation Matrix)
+      const cols = CORR_COLS.filter(c => rows[0] && c in rows[0]);
+      const colData = cols.map(c => rows.map(r => toNum(r[c])));
+      const z = cols.map((_, i) => cols.map((__, j) => Number(pearson(colData[i], colData[j]).toFixed(2))));
+      Plotly.react("chartHeatmap", [{
+        type: "heatmap",
+        z,
+        x: cols,
+        y: cols,
+        zmin: -1,
+        zmax: 1,
+        colorscale: "RdBu",
+        reversescale: true,
+        text: z.map(row => row.map(v => v.toFixed(2))),
+        texttemplate: "%{text}",
+        textfont: { size: 10 }
+      }], {
+        ...baseLayout("7. Heatmap: Feature Correlation Matrix"),
+        margin: { t: 44, r: 20, b: 95, l: 105 },
+        xaxis: { tickangle: -35 },
+        yaxis: { autorange: "reversed" }
+      }, cfg);
+
+      // 8. Area Chart (Monthly stacked by top 4 races)
+      const top4 = races.slice(0, 4);
+      const areaMonths = monthsPresent.length ? monthsPresent : MONTH_ORDER.slice(0, 6);
+      const areaTraces = top4.map((race, i) => {
+        const sub = rows.filter(r => r.raceethnicity === race);
+        const cmap = new Map(valueCounts(sub, "month"));
+        return {
+          type: "scatter",
+          mode: "lines",
+          stackgroup: "one",
+          name: race,
+          x: areaMonths.map(m => m.slice(0, 3)),
+          y: areaMonths.map(m => cmap.get(m) || 0),
+          line: { color: PALETTE[i % PALETTE.length], width: 1.5 },
+          fillcolor: PALETTE[i % PALETTE.length]
+        };
+      });
+      Plotly.react("chartArea", areaTraces, {
+        ...baseLayout("8. Area Chart: Monthly Incidents by Race/Ethnicity", "Month", "Incidents"),
+        legend: { font: { size: 10 }, orientation: "h", y: -0.22 }
+      }, cfg);
+
+      // 9. Count Plot (Cause of Death)
+      const causeCounts = valueCounts(rows, "cause");
+      Plotly.react("chartCount", [{
+        type: "bar",
+        x: causeCounts.map(x => x[0]),
+        y: causeCounts.map(x => x[1]),
+        text: causeCounts.map(x => x[1]),
+        textposition: "outside",
+        marker: { color: causeCounts.map((_, i) => PALETTE[i % PALETTE.length]) }
+      }], baseLayout("9. Count Plot: Frequency of Cause of Death", "Cause of Death", "Count"), cfg);
+
+      // 10. Violin Plot (Age by Cause)
+      const topCauses = causeCounts.slice(0, 4).map(x => x[0]);
+      const violinTraces = topCauses.map((cause, i) => ({
+        type: "violin",
+        name: cause,
+        y: rows.filter(r => r.cause === cause).map(r => toNum(r.age)).filter(x => x !== null),
+        box: { visible: true },
+        meanline: { visible: true },
+        line: { color: PALETTE[i % PALETTE.length] }
+      }));
+      Plotly.react("chartViolin", violinTraces, {
+        ...baseLayout("10. Violin Plot: Age Distribution by Cause of Death", "Cause of Death", "Age (years)"),
+        showlegend: false
+      }, cfg);
+
+      // 11. Bonus Bubble Chart (Income vs Poverty, size = college rate)
+      const colleges = rows.map(r => toNum(r.college)).filter(x => x !== null);
+      const minCol = colleges.length ? Math.min(...colleges) : 0;
+      const maxCol = colleges.length ? Math.max(...colleges) : 1;
+      const bubbleTraces = races.map((race, i) => {
+        const sub = rows.filter(r => r.raceethnicity === race);
+        return {
+          type: "scatter",
+          mode: "markers",
+          name: race,
+          x: sub.map(r => toNum(r.p_income)),
+          y: sub.map(r => toNum(r.pov)),
+          text: sub.map(r => `${r.name} | College: ${toNum(r.college) !== null ? (toNum(r.college) * 100).toFixed(1) + "%" : "N/A"}`),
+          marker: {
+            color: PALETTE[i % PALETTE.length],
+            opacity: 0.6,
+            size: sub.map(r => {
+              const c = toNum(r.college) ?? minCol;
+              return 7 + 22 * ((c - minCol) / (maxCol - minCol + 1e-9));
+            }),
+            line: { color: "#fff", width: 0.6 }
+          }
+        };
+      });
+      Plotly.react("chartBubble", bubbleTraces, {
+        ...baseLayout("★ Bonus Bubble Chart: Income vs Poverty (size = college rate)", "Personal Income ($)", "Poverty Rate (%)"),
+        legend: { font: { size: 10 }, orientation: "h", y: -0.22 }
+      }, cfg);
+    }
+
+    function renderTable(rows) {
+      const thead = document.querySelector("#dataTable thead");
+      const tbody = document.querySelector("#dataTable tbody");
+      thead.innerHTML = "<tr>" + TABLE_COLS.map(c => `<th>${c}</th>`).join("") + "</tr>";
+      const slice = rows.slice(0, 200);
+      tbody.innerHTML = slice.map(r =>
+        "<tr>" + TABLE_COLS.map(c => `<td>${r[c] ?? ""}</td>`).join("") + "</tr>"
+      ).join("");
+    }
+
+    function applyFilters() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const states = getSelected("stateSelect");
+      const races = getSelected("raceSelect");
+      const causes = getSelected("causeSelect");
+      const armed = getSelected("armedSelect");
+      const genders = getSelected("genderSelect");
+      const ageMin = toNum(document.getElementById("ageMin").value);
+      const ageMax = toNum(document.getElementById("ageMax").value);
+      const povMin = toNum(document.getElementById("povMin").value);
+      const povMax = toNum(document.getElementById("povMax").value);
+
+      filteredRows = allRows.filter(r => {
+        if (states.length && !states.includes(r.state)) return false;
+        if (races.length && !races.includes(r.raceethnicity)) return false;
+        if (causes.length && !causes.includes(r.cause)) return false;
+        if (armed.length && !armed.includes(r.armed)) return false;
+        if (genders.length && !genders.includes(r.gender)) return false;
+        const a = toNum(r.age);
+        const p = toNum(r.pov);
+        if (ageMin !== null && (a === null || a < ageMin)) return false;
+        if (ageMax !== null && (a === null || a > ageMax)) return false;
+        if (povMin !== null && (p === null || p < povMin)) return false;
+        if (povMax !== null && (p === null || p > povMax)) return false;
+        if (q) {
+          const hay = Object.values(r).join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      updateKPIs(filteredRows);
+      renderCharts(filteredRows);
+      renderTable(filteredRows);
+    }
+
+    function resetFilters() {
+      document.getElementById("searchInput").value = "";
+      ["stateSelect","raceSelect","causeSelect","armedSelect","genderSelect"].forEach(id => {
+        Array.from(document.getElementById(id).options).forEach(o => { o.selected = false; });
+      });
+      document.getElementById("ageMin").value = bounds.ageMin;
+      document.getElementById("ageMax").value = bounds.ageMax;
+      document.getElementById("povMin").value = bounds.povMin;
+      document.getElementById("povMax").value = bounds.povMax;
+      applyFilters();
+    }
+
+    function exportCSV() {
+      if (!filteredRows.length) return;
+      const csv = Papa.unparse(filteredRows);
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "police_killings_filtered.csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function initTabs() {
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+          document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+          if (btn.dataset.tab === "all") {
+            setTimeout(() => document.querySelectorAll(".chart-box").forEach(el => Plotly.Plots.resize(el)), 50);
+          }
+        });
+      });
+    }
+
+    function loadData() {
+      fetch("data/cleaning_report.txt")
+        .then(r => r.ok ? r.text() : "Cleaning report not found.")
+        .then(t => { document.getElementById("reportBox").textContent = t; })
+        .catch(() => { document.getElementById("reportBox").textContent = "Unable to load cleaning report."; });
+
+      Papa.parse("data/police_killings_cleaned.csv", {
+        download: true,
+        header: true,
+        skipEmptyLines: true,
+        complete: (res) => {
+          allRows = res.data || [];
+          if (!allRows.length) {
+            showStatus("No rows found in data/police_killings_cleaned.csv", true);
+            return;
+          }
+          populateSelect("stateSelect", [...new Set(allRows.map(r => r.state).filter(Boolean))].sort());
+          populateSelect("raceSelect", [...new Set(allRows.map(r => r.raceethnicity).filter(Boolean))].sort());
+          populateSelect("causeSelect", [...new Set(allRows.map(r => r.cause).filter(Boolean))].sort());
+          populateSelect("armedSelect", [...new Set(allRows.map(r => r.armed).filter(Boolean))].sort());
+          populateSelect("genderSelect", [...new Set(allRows.map(r => r.gender).filter(Boolean))].sort());
+
+          const ages = allRows.map(r => toNum(r.age)).filter(x => x !== null);
+          const povs = allRows.map(r => toNum(r.pov)).filter(x => x !== null);
+          bounds.ageMin = Math.floor(Math.min(...ages));
+          bounds.ageMax = Math.ceil(Math.max(...ages));
+          bounds.povMin = Math.floor(Math.min(...povs) * 10) / 10;
+          bounds.povMax = Math.ceil(Math.max(...povs) * 10) / 10;
+
+          document.getElementById("ageMin").value = bounds.ageMin;
+          document.getElementById("ageMax").value = bounds.ageMax;
+          document.getElementById("povMin").value = bounds.povMin;
+          document.getElementById("povMax").value = bounds.povMax;
+
+          applyFilters();
+        },
+        error: () => {
+          showStatus("Failed to load data/police_killings_cleaned.csv. Please make sure the data folder is deployed alongside index.html.", true);
+        }
+      });
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      initTabs();
+      document.getElementById("searchInput").addEventListener("input", applyFilters);
+      ["stateSelect","raceSelect","causeSelect","armedSelect","genderSelect","ageMin","ageMax","povMin","povMax"]
+        .forEach(id => document.getElementById(id).addEventListener("change", applyFilters));
+      document.getElementById("resetBtn").addEventListener("click", resetFilters);
+      document.getElementById("exportBtn").addEventListener("click", exportCSV);
+
+      const waitLibs = setInterval(() => {
+        if (window.Plotly && window.Papa) {
+          clearInterval(waitLibs);
+          loadData();
+        }
+      }, 40);
+    });
+  </script>
+</body>
+</html>
