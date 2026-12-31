@@ -1,0 +1,28 @@
+DATA CLEANING REPORT
+====================
+
+Dataset file used exactly as required: data/police_killings.csv
+
+Rows before cleaning : 467
+Rows after  cleaning : 467
+
+Columns before cleaning : 34
+Columns after  cleaning : 38
+
+Missing values before cleaning : 41
+Missing values after  cleaning : 0
+
+Duplicate rows before cleaning : 0
+Duplicate rows after  cleaning : 0
+
+Cleaning and preprocessing steps:
+1. Loaded raw CSV with latin-1 encoding.
+2. Standardized column names (lower-case, underscores).
+3. Stripped whitespace from all string values.
+4. Removed duplicate rows.
+5. Converted age, income, share_* and pov columns to numeric.
+6. Filled missing numeric values with column median.
+7. Replaced negative numeric values with 0.
+8. Filled missing categorical values with column mode.
+9. Added engineered features: age_group, income_group, armed_binary, month_num, year_month.
+10. Saved cleaned dataset to data/police_killings_cleaned.csv.
